@@ -1,5 +1,11 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:myportofolio_mobile/models/experience.dart';
+import 'package:myportofolio_mobile/screens/experience_list_screen.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:provider/provider.dart';
 
 class ExperienceFormPage extends StatefulWidget {
   const ExperienceFormPage({super.key});
@@ -10,75 +16,157 @@ class ExperienceFormPage extends StatefulWidget {
 
 class _ExperienceFormPageState extends State<ExperienceFormPage> {
   final _formKey = GlobalKey<FormState>();
-  final _startDateController = TextEditingController();
   final _endDateController = TextEditingController();
 
-  String _role = "";
-  String _organization = "";
-  String _experienceType = "Magang";
-  DateTime? _startDate;
-  DateTime? _endDate;
-  String _description = "";
+  String _title = '';
+  String _description = '';
+  String _category = 'full-time';
+  String _thumbnail = '';
+  DateTime? _endedDate;
+  bool _isSubmitting = false;
 
-  final List<String> _experienceTypes = [
-    'Magang',
-    'Penuh Waktu',
-    'Paruh Waktu',
-    'Organisasi',
-    'Kepanitiaan',
-    'Lainnya',
-  ];
+  static const Map<String, String> _categoryChoices = {
+    'internship': 'Internship',
+    'research': 'Research',
+    'volunteer': 'Volunteer',
+    'part-time': 'Part-Time',
+    'full-time': 'Full-Time',
+    'freelance': 'Freelance',
+  };
 
   @override
   void dispose() {
-    _startDateController.dispose();
     _endDateController.dispose();
     super.dispose();
+  }
+
+  bool _isValidUrl(String value) {
+    final uri = Uri.tryParse(value.trim());
+    return uri != null &&
+        uri.hasScheme &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty;
   }
 
   String _formatDate(DateTime date) {
     final day = date.day.toString().padLeft(2, '0');
     final month = date.month.toString().padLeft(2, '0');
-    return '$day/$month/${date.year}';
+    return '${date.year}-$month-$day';
   }
 
-  Future<void> _selectDate({required bool isStartDate}) async {
-    final initial = isStartDate
-        ? (_startDate ?? DateTime.now())
-        : (_endDate ?? _startDate ?? DateTime.now());
-
+  Future<void> _selectEndDate() async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: initial,
+      initialDate: _endedDate ?? DateTime.now(),
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
-
     if (picked != null) {
       setState(() {
-        if (isStartDate) {
-          _startDate = picked;
-          _startDateController.text = _formatDate(picked);
-        } else {
-          _endDate = picked;
-          _endDateController.text = _formatDate(picked);
-        }
+        _endedDate = picked;
+        _endDateController.text = _formatDate(picked);
       });
     }
   }
 
-  void _resetForm() {
-    _formKey.currentState!.reset();
-    _startDateController.clear();
-    _endDateController.clear();
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final ok = await ensureLoggedIn(context);
+    if (!ok || !mounted) return;
+
+    final token = context.read<AuthState>().token;
+    if (token == null) return;
+
     setState(() {
-      _role = "";
-      _organization = "";
-      _experienceType = "Magang";
-      _startDate = null;
-      _endDate = null;
-      _description = "";
+      _isSubmitting = true;
     });
+
+    final newExperience = Experience(
+      title: _title.trim(),
+      description: _description.trim(),
+      category: _category,
+      thumbnail: _thumbnail.trim(),
+      endedAt: _endedDate?.toUtc().toIso8601String(),
+    );
+
+    try {
+      final created = await context.read<ApiClient>().createExperience(
+        newExperience,
+        token: token,
+      );
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) {
+          return AlertDialog(
+            title: const Text('Experience added successfully!'),
+            content: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Title: ${created.title}'),
+                  Text('Category: ${created.category}'),
+                  Text('Description: ${created.description}'),
+                  if (created.endedAt != null)
+                    Text('Ended At: ${created.endedAt}'),
+                  if (created.thumbnail.isNotEmpty)
+                    Text('Thumbnail: ${created.thumbnail}'),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  _formKey.currentState!.reset();
+                  _endDateController.clear();
+                  setState(() {
+                    _endedDate = null;
+                    _category = 'full-time';
+                  });
+                },
+                child: const Text('OK'),
+              ),
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const ExperienceListScreen(),
+                    ),
+                  );
+                },
+                child: const Text('View List'),
+              ),
+            ],
+          );
+        },
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.statusCode == 401) {
+        await context.read<AuthState>().logout();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Session expired. Please login again.')),
+        );
+        await ensureLoggedIn(context);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to create experience (${e.statusCode})'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
   }
 
   @override
@@ -86,7 +174,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Center(child: Text('Add Experience Form')),
-        backgroundColor: Theme.of(context).colorScheme.primary,
+        backgroundColor: Colors.indigo,
         foregroundColor: Colors.white,
       ),
       drawer: const LeftDrawer(),
@@ -96,133 +184,86 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Posisi / Peran
               Padding(
                 padding: const EdgeInsets.all(8.0),
                 child: TextFormField(
                   decoration: InputDecoration(
-                    hintText: "Contoh: Software Engineer Intern",
-                    labelText: "Posisi / Peran",
+                    hintText: 'Title',
+                    labelText: 'Title',
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(5.0),
                     ),
                   ),
-                  onChanged: (String? value) {
-                    setState(() {
-                      _role = value ?? "";
-                    });
-                  },
-                  validator: (String? value) {
-                    final trimmed = value?.trim() ?? "";
-                    if (trimmed.isEmpty) {
-                      return "Posisi / peran tidak boleh kosong!";
-                    }
-                    if (trimmed.length < 2) {
-                      return "Posisi / peran minimal 2 karakter!";
-                    }
-                    if (trimmed.length > 100) {
-                      return "Posisi / peran maksimal 100 karakter!";
+                  onChanged: (value) => _title = value,
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Title cannot be empty!';
                     }
                     return null;
                   },
                 ),
               ),
-
-              // Perusahaan / Organisasi
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: TextFormField(
-                  decoration: InputDecoration(
-                    hintText: "Contoh: PT Teknologi Nusantara / BEM Fasilkom",
-                    labelText: "Perusahaan / Organisasi",
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(5.0),
-                    ),
-                  ),
-                  onChanged: (String? value) {
-                    setState(() {
-                      _organization = value ?? "";
-                    });
-                  },
-                  validator: (String? value) {
-                    final trimmed = value?.trim() ?? "";
-                    if (trimmed.isEmpty) {
-                      return "Perusahaan / organisasi tidak boleh kosong!";
-                    }
-                    if (trimmed.length > 100) {
-                      return "Perusahaan / organisasi maksimal 100 karakter!";
-                    }
-                    return null;
-                  },
-                ),
-              ),
-
-              // Tipe Pengalaman
               Padding(
                 padding: const EdgeInsets.all(8.0),
                 child: DropdownButtonFormField<String>(
                   decoration: InputDecoration(
-                    labelText: "Tipe Pengalaman",
+                    labelText: 'Category',
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(5.0),
                     ),
                   ),
-                  initialValue: _experienceType,
-                  items: _experienceTypes
+                  initialValue: _category,
+                  items: _categoryChoices.entries
                       .map(
-                        (type) =>
-                            DropdownMenuItem(value: type, child: Text(type)),
+                        (entry) => DropdownMenuItem(
+                          value: entry.key,
+                          child: Text(entry.value),
+                        ),
                       )
                       .toList(),
-                  onChanged: (String? newValue) {
+                  onChanged: (newValue) {
                     if (newValue != null) {
                       setState(() {
-                        _experienceType = newValue;
+                        _category = newValue;
                       });
                     }
                   },
                 ),
               ),
-
-              // Tanggal Mulai
               Padding(
                 padding: const EdgeInsets.all(8.0),
                 child: TextFormField(
-                  controller: _startDateController,
-                  readOnly: true,
+                  maxLines: 5,
                   decoration: InputDecoration(
-                    hintText: "Pilih tanggal mulai",
-                    labelText: "Tanggal Mulai",
-                    suffixIcon: const Icon(Icons.calendar_today),
+                    hintText: 'Description',
+                    labelText: 'Description',
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(5.0),
                     ),
                   ),
-                  onTap: () => _selectDate(isStartDate: true),
-                  validator: (String? value) {
-                    if (_startDate == null || (value?.trim().isEmpty ?? true)) {
-                      return "Tanggal mulai wajib dipilih!";
+                  onChanged: (value) => _description = value,
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Description cannot be empty!';
                     }
                     return null;
                   },
                 ),
               ),
-
-              // Tanggal Selesai
               Padding(
                 padding: const EdgeInsets.all(8.0),
                 child: TextFormField(
                   controller: _endDateController,
                   readOnly: true,
                   decoration: InputDecoration(
-                    hintText: "Pilih tanggal selesai (opsional)",
-                    labelText: "Tanggal Selesai",
-                    suffixIcon: _endDate != null
+                    hintText: 'Select end date (Optional)',
+                    labelText: 'Ended At (Optional)',
+                    suffixIcon: _endedDate != null
                         ? IconButton(
                             icon: const Icon(Icons.clear),
                             onPressed: () {
                               setState(() {
-                                _endDate = null;
+                                _endedDate = null;
                                 _endDateController.clear();
                               });
                             },
@@ -232,106 +273,52 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                       borderRadius: BorderRadius.circular(5.0),
                     ),
                   ),
-                  onTap: () => _selectDate(isStartDate: false),
-                  validator: (String? value) {
-                    if (_startDate != null &&
-                        _endDate != null &&
-                        _endDate!.isBefore(_startDate!)) {
-                      return "Tanggal selesai tidak boleh lebih awal dari tanggal mulai!";
-                    }
-                    return null;
-                  },
+                  onTap: _selectEndDate,
                 ),
               ),
-
-              // Deskripsi
               Padding(
                 padding: const EdgeInsets.all(8.0),
                 child: TextFormField(
-                  maxLines: 4,
                   decoration: InputDecoration(
-                    hintText: "Ceritakan tanggung jawab dan pencapaianmu",
-                    labelText: "Deskripsi Pengalaman",
+                    hintText: 'https://example.com/image.png (Optional)',
+                    labelText: 'Thumbnail URL (Optional)',
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(5.0),
                     ),
                   ),
-                  onChanged: (String? value) {
-                    setState(() {
-                      _description = value ?? "";
-                    });
-                  },
-                  validator: (String? value) {
-                    final trimmed = value?.trim() ?? "";
-                    if (trimmed.isEmpty) {
-                      return "Deskripsi pengalaman tidak boleh kosong!";
-                    }
-                    if (trimmed.length > 500) {
-                      return "Deskripsi pengalaman maksimal 500 karakter!";
+                  onChanged: (value) => _thumbnail = value,
+                  validator: (value) {
+                    if (value != null &&
+                        value.trim().isNotEmpty &&
+                        !_isValidUrl(value)) {
+                      return 'Please enter a valid http/https URL!';
                     }
                     return null;
                   },
                 ),
               ),
-
-              // Tombol Simpan
               Align(
                 alignment: Alignment.bottomCenter,
                 child: Padding(
                   padding: const EdgeInsets.all(8.0),
                   child: ElevatedButton(
                     style: ButtonStyle(
-                      backgroundColor: WidgetStateProperty.all(
-                        Theme.of(context).colorScheme.primary,
-                      ),
+                      backgroundColor: WidgetStateProperty.all(Colors.indigo),
                     ),
-                    onPressed: () {
-                      if (_formKey.currentState!.validate()) {
-                        final endDateText = _endDate != null
-                            ? _formatDate(_endDate!)
-                            : "Sekarang";
-                        showDialog(
-                          context: context,
-                          builder: (context) {
-                            return AlertDialog(
-                              title: const Text(
-                                'Pengalaman berhasil ditambahkan!',
-                              ),
-                              content: SingleChildScrollView(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Posisi / Peran: ${_role.trim()}'),
-                                    Text(
-                                      'Perusahaan / Organisasi: ${_organization.trim()}',
-                                    ),
-                                    Text('Tipe: $_experienceType'),
-                                    Text(
-                                      'Tanggal Mulai: ${_formatDate(_startDate!)}',
-                                    ),
-                                    Text('Tanggal Selesai: $endDateText'),
-                                    Text('Deskripsi: ${_description.trim()}'),
-                                  ],
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  child: const Text('OK'),
-                                  onPressed: () {
-                                    Navigator.pop(context);
-                                    _resetForm();
-                                  },
-                                ),
-                              ],
-                            );
-                          },
-                        );
-                      }
-                    },
-                    child: const Text(
-                      "Simpan",
-                      style: TextStyle(color: Colors.white),
-                    ),
+                    onPressed: _isSubmitting ? null : _submit,
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Save',
+                            style: TextStyle(color: Colors.white),
+                          ),
                   ),
                 ),
               ),
