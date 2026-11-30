@@ -1,5 +1,7 @@
 # MyPortfolio Mobile
 
+[![CI](https://github.com/ramasanjayadx/myportofolio_mobile/actions/workflows/main.yaml/badge.svg)](https://github.com/ramasanjayadx/myportofolio_mobile/actions/workflows/main.yaml)
+
 Aplikasi mobile multiplatform berbasis Flutter untuk portofolio pribadi (PBP Gasal 2026/2027).
 
 **Identitas Pengembang:**
@@ -11,14 +13,15 @@ Aplikasi mobile multiplatform berbasis Flutter untuk portofolio pribadi (PBP Gas
 
 ## Deskripsi Proyek
 
-`myportofolio_mobile` adalah aplikasi klien mobile untuk ekosistem portofolio pribadi `myportofolio`. Aplikasi ini menampilkan informasi profil pengembang serta menu navigasi aksi interaktif menggunakan desain Material 3.
+`myportofolio_mobile` adalah aplikasi klien mobile untuk ekosistem portofolio pribadi [`myportofolio`](https://github.com/ramasanjayadx/myportofolio) (API deploy: `https://rama-sanjaya-myportofolio.pws.cs.ui.ac.id`). Aplikasi ini menampilkan informasi profil pengembang, daftar dan detail proyek serta pengalaman dari backend Django REST Framework, serta formulir terautentikasi token menggunakan desain Material 3.
 
 ### Fitur Saat Ini
 - Halaman utama (`lib/screens/menu.dart`) dengan `Scaffold`, `AppBar`, dan `LeftDrawer`.
 - Kartu informasi profil (`InfoCard`) yang menampilkan NPM, Nama, dan Kelas secara responsif.
-- Kartu tombol aksi (`ItemCard` di `lib/widgets/project_card.dart`) dengan warna latar berbeda dan navigasi `Navigator.push()` ke halaman formulir.
-- Halaman formulir Tambah Proyek (`lib/screens/project_form.dart`) dan Tambah Pengalaman (`lib/screens/experience_form.dart`) dengan validasi input, `showDatePicker()`, serta dialog ringkasan data.
-- Menu navigasi samping (`LeftDrawer` di `lib/widgets/left_drawer.dart`) dengan opsi `Home`, `Add Project`, dan `Add Experience`.
+- Kartu tombol aksi (`ItemCard` di `lib/widgets/project_card.dart`) dengan warna latar berbeda untuk melihat daftar maupun membuka formulir terproteksi login.
+- Daftar & detail publik untuk Proyek (`ProjectListScreen`, `ProjectDetailScreen`) dan Pengalaman (`ExperienceListScreen`, `ExperienceDetailScreen`) menggunakan `FutureBuilder` dan `RefreshIndicator`.
+- Autentikasi berbasis token DRF (`AuthState`, `LoginScreen`, dan `ensureLoggedIn` di `lib/widgets/auth_guard.dart`) serta formulir `POST` terautentikasi untuk Proyek (`lib/screens/project_form.dart`) dan Pengalaman (`lib/screens/experience_form.dart`).
+- Menu navigasi samping (`LeftDrawer` di `lib/widgets/left_drawer.dart`) dengan opsi `Home`, `Projects`, `Add Project`, `Experiences`, `Add Experience`, serta `Login`/`Logout` reaktif.
 
 ---
 
@@ -39,13 +42,26 @@ Aplikasi mobile multiplatform berbasis Flutter untuk portofolio pribadi (PBP Gas
    ```bash
    flutter pub get
    ```
-3. Pastikan tidak ada isu analisis statis:
+3. Hasilkan kode serialisasi JSON (`*.g.dart`):
    ```bash
-   flutter analyze
+   dart run build_runner build --delete-conflicting-outputs
    ```
-4. Jalankan aplikasi (disarankan via Chrome untuk pengujian cepat):
+4. Pastikan tidak ada isu format dan analisis statis:
    ```bash
-   flutter run -d chrome
+   dart format --output=none --set-exit-if-changed .
+   flutter analyze
+   flutter test
+   ```
+5. Jalankan aplikasi terhadap backend Django (`myportofolio`):
+   ```bash
+   # Android Emulator (default mengarah ke http://10.0.2.2:8000)
+   flutter run
+
+   # Chrome / Web lokal
+   flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
+
+   # Menggunakan API yang sudah di-deploy
+   flutter run -d chrome --dart-define=API_BASE_URL=https://rama-sanjaya-myportofolio.pws.cs.ui.ac.id
    ```
 
 ---
@@ -56,6 +72,7 @@ Aplikasi mobile multiplatform berbasis Flutter untuk portofolio pribadi (PBP Gas
 - **Minggu 2 (Tugas 7 - Basic Flutter):** Mengganti data identitas menjadi data pribadi, menambahkan atribut `color` pada model `ItemHomepage` untuk membedakan warna tiap tombol aksi, serta mendokumentasikan jawaban reflektif di `README.md`.
 - **Minggu 3 (Tutorial 09 - Navigation, Layouts, Forms, & Input Elements):** Migrasi impor ke `material_ui`, penambahan `LeftDrawer`, pembuatan halaman `ProjectFormPage` dengan validasi dan `AlertDialog`, navigasi `ItemCard`, serta refactoring direktori ke `lib/screens/` dan `lib/widgets/`.
 - **Minggu 4 (Tugas 8 - Navigation, Layouts, Forms, & Input Elements):** Pembuatan halaman `ExperienceFormPage` (`lib/screens/experience_form.dart`) dengan input teks, dropdown, `showDatePicker()`, validasi lengkap (kosong/spasi, panjang karakter, dan urutan tanggal), penambahan kartu aksi `"Tambah Pengalaman"` dan opsi drawer `"Add Experience"`, serta dokumentasi jawaban reflektif Tugas 8.
+- **Minggu 5 (Tutorial 10 & Assignment 9 - Backend Integration, Authentication, & CI/CD):** Integrasi model `@JsonSerializable` (`Project` dan `Experience`) dengan `build_runner`, pembuatan `ApiClient`, `AuthState`, `LoginScreen`, dan `ensureLoggedIn`, implementasi daftar & detail publik (`FutureBuilder` + `RefreshIndicator`), refactor formulir `POST` terautentikasi dengan penanganan error `401`, penambahan unit test `MockClient`, serta setup pipeline GitHub Actions CI/CD (`.github/workflows/main.yaml`).
 
 ---
 
@@ -74,6 +91,7 @@ Aplikasi mobile multiplatform berbasis Flutter untuk portofolio pribadi (PBP Gas
 - Penyesuaian `lib/menu.dart` untuk menambahkan properti `final Color color` pada `ItemHomepage` dan menghubungkannya ke `ItemCard` (Tugas 7).
 - Pembuatan halaman `lib/screens/experience_form.dart` beserta validasi panjang teks, spasi kosong, dan urutan tanggal dengan `showDatePicker()` (Tugas 8).
 - Penambahan navigasi kartu aksi di `lib/screens/menu.dart` & `lib/widgets/project_card.dart` serta opsi `"Add Experience"` di `lib/widgets/left_drawer.dart` (Tugas 8).
+- Pembuatan model `@JsonSerializable` `Experience` (`lib/models/experience.dart`), perluasan `ApiClient` (`getExperiences` & `createExperience`), layar `ExperienceListScreen` & `ExperienceDetailScreen`, refactor `ExperienceFormPage` sesuai pilihan kategori `EXPERIENCE_CHOICES` Django, serta unit test `MockClient` di `test/widget_test.dart` (Assignment 9).
 - Penyusunan poin-poin awal jawaban pertanyaan reflektif dan panduan perintah Git bertahap.
 
 ### Analisis Kritis Keterbatasan AI & Perbaikan Manual
@@ -84,6 +102,7 @@ Aplikasi mobile multiplatform berbasis Flutter untuk portofolio pribadi (PBP Gas
 ### Ringkasan Log Prompting
 - 1. Tugas 7 : https://share.gemini.google/BYJeh9dH3nZj
 - 2. Tugas 8 : https://share.gemini.google/oiwTNpNZVC28
+- 3. Tugas 9 : https://share.gemini.google/cX99eKZr7egt
 
 ---
 ### Tugas 7
@@ -147,4 +166,22 @@ Aplikasi mobile multiplatform berbasis Flutter untuk portofolio pribadi (PBP Gas
 * Contoh nilai yang ditolak oleh validasi adalah input yang hanya berisi spasi atau pemilihan tanggal selesai yang lebih awal daripada mulai. Memilih jenis input atau tipe papan ketik saja belum cukup karena hanya membantu kemudahan pengetikan atau membatasi karakter awal, tetapi tidak dapat menjamin aturan bisnis seperti isian wajib tidak kosong, batas panjang teks, maupun hubungan logis antar-field seperti urutan tanggal.
 
 ---
-### Tugas 8
+### Assignment 9
+
+1. **Mengapa kita menggunakan `@JsonSerializable(fieldRename: FieldRename.snake)` dan `@JsonKey(includeToJson: false)` alih-alih mengirim objek `Map<String, dynamic>` mentah langsung dari widget? Jelaskan satu bug yang dicegah atau dapat dicegah oleh pendekatan ini pada model bagianmu.**
+* JsonSerializable dengan FieldRename.snake memetakan properti camelCase di Dart (seperti startedAt, endedAt, isOngoing, starCount) secara otomatis ke kunci JSON snake_case milik Django (seperti started_at, ended_at, is_ongoing, star_count), sekaligus memberi type safety saat kompilasi dibandingkan menyusun Map mentah di widget. Sedangkan, JsonKey dengan includeToJson false mengecualikan field yang ditetapkan atau dihitung oleh server (seperti id, started_at, is_ongoing, dan star_count) dari body POST. 
+* Salah satu bug yang dicegah pada model Experience adalah salah ketik kunci endedAt alih-alih ended_at saat mengirim data, yang akan membuat Django mengabaikan tanggal selesai dan menganggap pengalaman tersebut masih berlangsung.
+
+2. **Mengapa `Future` yang diteruskan ke `FutureBuilder` harus diinisialisasi di dalam `initState()` alih-alih langsung di dalam `build()`, dan mengapa `ApiClient` sebaiknya melempar `ApiException` daripada mengembalikan `null` pada respons HTTP non-2xx?**
+* Metode build() dapat dipanggil berulang kali setiap kali widget dibangun ulang (misalnya saat setState, perubahan ukuran layar, atau kemunculan keyboard), sehingga menaruh pemanggilan API langsung di dalam build() akan mengirim ulang permintaan HTTP terus-menerus dan memicu loading berulang. Menginisialisasi Future di dalam initState() memastikan permintaan jaringan hanya dijalankan sekali saat layar pertama kali dibuat sampai dimuat ulang secara eksplisit. 
+* Sementara itu, ApiClient melempar ApiException alih-alih mengembalikan null pada respons non-2xx agar kode status HTTP dan pesan galat tetap tersedia untuk ditangani UI, seperti membedakan error 401 untuk logout dan meminta login ulang dari error lainnya, sedangkan mengembalikan null akan menyamarkan kegagalan jaringan sebagai data kosong.
+
+
+3. **Bandingkan `SessionAuthentication` milik Django (dari Tutorial 04/07) dengan `TokenAuthentication` milik DRF (dari Tutorial 10). Mengapa `myportfolio_mobile` menggunakan `TokenAuthentication` sementara `SessionAuthentication` tetap diaktifkan pada backend Django?**
+* SessionAuthentication adalah mekanisme autentikasi stateful yang bergantung pada cookie sesi dan token CSRF yang dikelola otomatis oleh peramban web. Sebaliknya, TokenAuthentication bersifat stateless dengan mengirimkan kredensial langsung melalui header HTTP Authorization berupa Token diikuti kunci token tanpa memerlukan cookie maupun CSRF. 
+* Aplikasi myportofolio_mobile menggunakan TokenAuthentication karena klien mobile tidak mengelola cookie dan token CSRF seperti browser, sementara SessionAuthentication tetap diaktifkan di backend Django agar aplikasi web dari tugas sebelumnya tetap dapat berjalan normal menggunakan sesi browser.
+
+
+4. **Jelaskan peran job `build` (`very_good_workflows`) dan `build_apk` dalam pipeline `.github/workflows/main.yaml` milikmu (termasuk pemeriksaan apa saja yang dijalankan `very_good_workflows` di balik layar). Mengapa berkas `*.g.dart` dimasukkan ke `.gitignore` meskipun CI membutuhkannya untuk menganalisis dan membangun aplikasi?**
+* Job build menggunakan workflow very_good_workflows untuk menjalankan perintah setup (build_runner), memeriksa pemformatan kode (dart format), melakukan analisis statis (flutter analyze), menjalankan seluruh pengujian beserta cakupan kode (flutter test dengan coverage), dan mengecek batas min_coverage. 
+* Job build_apk berperan sebagai tahap CD yang hanya berjalan setelah job build sukses (needs build) untuk mengompilasi APK rilis Android dan mengunggah app-release.apk sebagai artefak yang dapat diunduh. Berkas hasil generasi .g.dart dimasukkan ke .gitignore karena isinya bersifat deterministik dan sepenuhnya diturunkan dari model Dart; mengecualikannya mencegah konflik merge serta diff Git yang berantakan, sementara CI tetap dapat membuatnya ulang secara otomatis melalui build_runner sebelum analisis dan build dijalankan.
